@@ -19,7 +19,8 @@ export default function RootLayout() {
         }}>
         <Stack.Screen name="index" options={{ headerShown: false }} />
         <Stack.Screen name="login" options={{ headerShown: false }} />
-        <Stack.Screen name="home" options={{ title: 'FileBackup', headerLargeTitle: true }} />
+        {/* iOS 26 hides large titles when headerStyle.backgroundColor is set (react-native-screens #3100). */}
+        <Stack.Screen name="home" options={{ title: 'FileBackup' }} />
         <Stack.Screen name="files" options={{ title: 'Photos & Videos' }} />
         <Stack.Screen name="profile" options={{ title: 'Profile' }} />
         <Stack.Screen name="failed" options={{ title: 'Uploads that failed' }} />

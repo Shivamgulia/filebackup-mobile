@@ -18,6 +18,7 @@ import { deleteFile, listFiles, type FileSummary } from '../api';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
+import { IconButton } from '../components/IconButton';
 import { ListRow } from '../components/ListRow';
 import { listSectionStyle } from '../components/ListSection';
 import { LoadingState } from '../components/LoadingState';
@@ -321,14 +322,16 @@ export function FileListScreen() {
           <TextButton title="Cancel" variant="quiet" onPress={exitSelect} />
           <Text style={styles.barCount}>{selected.size} selected</Text>
           <View style={styles.barActions}>
-            <TextButton
-              title={`Share (${selected.size})`}
+            <IconButton
+              name="share-outline"
+              accessibilityLabel="Share selected"
               disabled={selected.size === 0}
               onPress={() => share(Array.from(selected))}
             />
-            <TextButton
-              title={`Delete (${selected.size})`}
-              variant="destructive"
+            <IconButton
+              name="trash-outline"
+              accessibilityLabel="Delete selected"
+              color={colors.danger}
               disabled={selected.size === 0}
               onPress={deleteSelected}
             />
