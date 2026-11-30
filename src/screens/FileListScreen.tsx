@@ -15,6 +15,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { deleteFile, listFiles, type FileSummary } from '../api';
+import { ActionSheet, type SheetAction } from '../components/ActionSheet';
 import { EmptyState } from '../components/EmptyState';
 import { ErrorState } from '../components/ErrorState';
 import { Icon } from '../components/Icon';
@@ -22,6 +23,7 @@ import { IconButton } from '../components/IconButton';
 import { ListRow } from '../components/ListRow';
 import { listSectionStyle } from '../components/ListSection';
 import { LoadingState } from '../components/LoadingState';
+import { SwipeableRow, closeOpenSwipeable } from '../components/SwipeableRow';
 import { TextButton } from '../components/TextButton';
 import { colors, radius, spacing, type } from '../theme';
 
@@ -31,6 +33,11 @@ const mb = (bytes: number) =>
   bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
   : bytes >= 1024 ? `${(bytes / 1024).toFixed(0)} KB`
   : `${bytes} B`;
+
+const fileName = (path: string) => path.split('/').pop() ?? path;
+
+const fileMeta = (f: FileSummary) =>
+  `${mb(f.sizeBytes)} · v${f.versionCount} · ${new Date(f.lastModified).toLocaleString()}`;
 
 const SORTS = [
   { key: 'newest', label: 'Newest first', cmp: (a: FileSummary, b: FileSummary) => b.lastModified.localeCompare(a.lastModified) },
@@ -53,6 +60,8 @@ export function FileListScreen() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [isSelectMode, setSelectMode] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [actionItem, setActionItem] = useState<FileSummary | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const inputRef = useRef<TextInputInstance>(null);
 
   const load = useCallback(async () => {
@@ -130,18 +139,9 @@ export function FileListScreen() {
   }
 
   function showActions(item: FileSummary) {
-    Alert.alert(item.path.split('/').pop() ?? item.path, undefined, [
-      { text: 'Share', onPress: () => share([item.path]) },
-      {
-        text: 'Select',
-        onPress: () => {
-          setSelectMode(true);
-          setSelected(new Set([item.path]));
-        },
-      },
-      { text: 'Delete', style: 'destructive', onPress: () => confirmDelete(item) },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
+    closeOpenSwipeable();
+    setActionItem(item);
+    setSheetOpen(true);
   }
 
   /** One share form for the whole selection; it creates a pending share per path. */
@@ -159,6 +159,11 @@ export function FileListScreen() {
       if (s.has(itemPath)) ns.delete(itemPath); else ns.add(itemPath);
       return ns;
     });
+  }
+
+  function startSelect() {
+    closeOpenSwipeable();
+    setSelectMode(true);
   }
 
   function exitSelect() {
@@ -190,6 +195,27 @@ export function FileListScreen() {
     );
   }
 
+  const sheetActions: SheetAction[] =
+    actionItem === null
+      ? []
+      : [
+          { label: 'Share', icon: 'share-outline', onPress: () => share([actionItem.path]) },
+          {
+            label: 'Select',
+            icon: 'checkmark-circle-outline',
+            onPress: () => {
+              setSelectMode(true);
+              setSelected(new Set([actionItem.path]));
+            },
+          },
+          {
+            label: 'Delete',
+            icon: 'trash-outline',
+            destructive: true,
+            onPress: () => confirmDelete(actionItem),
+          },
+        ];
+
   if (error !== '') {
     return (
       <SafeAreaView style={styles.screen} edges={['left', 'right']}>
@@ -213,7 +239,7 @@ export function FileListScreen() {
             <View style={styles.headerActions}>
               <TextButton
                 title={isSelectMode ? 'Done' : 'Select'}
-                onPress={isSelectMode ? exitSelect : () => setSelectMode(true)}
+                onPress={isSelectMode ? exitSelect : startSelect}
               />
               <Pressable
                 accessibilityRole="button"
@@ -263,45 +289,45 @@ export function FileListScreen() {
           keyExtractor={f => f.path}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
+          onScrollBeginDrag={closeOpenSwipeable}
           keyboardShouldPersistTaps="handled"
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
           renderItem={({ item, index }) => (
-            <ListRow
-              divider={index > 0}
-              style={styles.row}
-              onPress={() => {
-                if (isSelectMode) {
-                  toggleSelect(item.path);
-                } else {
-                  router.push({
-                    pathname: '/viewer',
-                    params: {
-                      path: item.path,
-                      sizeBytes: String(item.sizeBytes),
-                      versionCount: String(item.versionCount),
-                      lastModified: String(item.lastModified),
-                    },
-                  });
-                }
-              }}
-              onLongPress={() => (isSelectMode ? toggleSelect(item.path) : showActions(item))}>
-              {isSelectMode && (
-                <View style={[styles.checkbox, selected.has(item.path) && styles.checkboxOn]}>
-                  {selected.has(item.path) && (
-                    <Icon name="checkmark" size={14} color={colors.onPrimary} />
-                  )}
+            <SwipeableRow enabled={!isSelectMode} onDelete={() => confirmDelete(item)}>
+              <ListRow
+                divider={index > 0}
+                style={styles.row}
+                onPress={() => {
+                  if (isSelectMode) {
+                    toggleSelect(item.path);
+                  } else {
+                    router.push({
+                      pathname: '/viewer',
+                      params: {
+                        path: item.path,
+                        sizeBytes: String(item.sizeBytes),
+                        versionCount: String(item.versionCount),
+                        lastModified: String(item.lastModified),
+                      },
+                    });
+                  }
+                }}
+                onLongPress={() => (isSelectMode ? toggleSelect(item.path) : showActions(item))}>
+                {isSelectMode && (
+                  <View style={[styles.checkbox, selected.has(item.path) && styles.checkboxOn]}>
+                    {selected.has(item.path) && (
+                      <Icon name="checkmark" size={14} color={colors.onPrimary} />
+                    )}
+                  </View>
+                )}
+                <View style={styles.rowText}>
+                  <Text style={styles.path} numberOfLines={1}>
+                    {item.path}
+                  </Text>
+                  <Text style={styles.meta}>{fileMeta(item)}</Text>
                 </View>
-              )}
-              <View style={styles.rowText}>
-                <Text style={styles.path} numberOfLines={1}>
-                  {item.path}
-                </Text>
-                <Text style={styles.meta}>
-                  {mb(item.sizeBytes)} · v{item.versionCount} ·{' '}
-                  {new Date(item.lastModified).toLocaleString()}
-                </Text>
-              </View>
-            </ListRow>
+              </ListRow>
+            </SwipeableRow>
           )}
           ListEmptyComponent={
             <EmptyState
@@ -318,26 +344,32 @@ export function FileListScreen() {
       </View>
 
       {isSelectMode && (
-        <View style={[styles.selectBar, { paddingBottom: spacing.md + insets.bottom }]}>
-          <TextButton title="Cancel" variant="quiet" onPress={exitSelect} />
+        <View style={[styles.selectBar, { paddingBottom: spacing.xs + insets.bottom }]}>
+          <IconButton
+            name="share-outline"
+            accessibilityLabel="Share selected"
+            disabled={selected.size === 0}
+            onPress={() => share(Array.from(selected))}
+          />
           <Text style={styles.barCount}>{selected.size} selected</Text>
-          <View style={styles.barActions}>
-            <IconButton
-              name="share-outline"
-              accessibilityLabel="Share selected"
-              disabled={selected.size === 0}
-              onPress={() => share(Array.from(selected))}
-            />
-            <IconButton
-              name="trash-outline"
-              accessibilityLabel="Delete selected"
-              color={colors.danger}
-              disabled={selected.size === 0}
-              onPress={deleteSelected}
-            />
-          </View>
+          <IconButton
+            name="trash-outline"
+            accessibilityLabel="Delete selected"
+            color={colors.danger}
+            disabled={selected.size === 0}
+            onPress={deleteSelected}
+          />
         </View>
       )}
+
+      <ActionSheet
+        visible={sheetOpen}
+        title={actionItem ? fileName(actionItem.path) : ''}
+        subtitle={actionItem ? fileMeta(actionItem) : undefined}
+        onClose={() => setSheetOpen(false)}
+        onClosed={() => setActionItem(null)}
+        actions={sheetActions}
+      />
     </SafeAreaView>
   );
 }
@@ -381,9 +413,8 @@ const styles = StyleSheet.create({
   selectBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
+    paddingTop: spacing.xs,
     borderTopLeftRadius: radius.card,
     borderTopRightRadius: radius.card,
     borderCurve: 'continuous',
@@ -392,7 +423,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   barCount: { ...type.sub, flex: 1, textAlign: 'center' },
-  barActions: { flexDirection: 'row', gap: spacing.lg },
   empty: { marginTop: spacing.xl, paddingHorizontal: spacing.lg },
   footer: { marginVertical: spacing.md },
 });

@@ -31,10 +31,12 @@ export const colors = {
   onWarning: '#FFFFFF',
   danger: '#C0392B',
   onDanger: '#FFFFFF',
+  dangerSoft: '#FBEAE8', // destructive icon backgrounds
+  scrim: 'rgba(0, 0, 0, 0.35)', // modal backdrop
   fill: '#E9E9EB', // search fields and segmented controls (iOS fill)
 } as const;
 
-export const radius = { card: 16, control: 10, sm: 8, full: 9999 } as const;
+export const radius = { card: 16, control: 10, sm: 8, full: 9999, sheet: 28 } as const;
 
 /** Repeated component heights; values stay 44+ so they remain touch targets. */
 export const layout = { row: 52, control: 48 } as const;
