@@ -166,7 +166,13 @@ const styles = StyleSheet.create({
   },
   head: { gap: spacing.xs, marginBottom: spacing.lg },
   title: { ...type.headline },
-  row: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start', // ListRow centers by default; keep every label on the same left edge.
+    gap: spacing.xl,
+    paddingVertical: spacing.lg,
+  },
   iconWrap: {
     width: 32,
     height: 32,

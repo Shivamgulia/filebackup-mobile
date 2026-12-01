@@ -11,7 +11,9 @@ import { Icon } from './Icon';
 import { colors, spacing, type } from '../theme';
 
 const ACTION_WIDTH = 88;
-const clamp = (n: number) => Math.max(-ACTION_WIDTH, Math.min(0, n));
+
+/** How far past the panel the row must travel for a full swipe to delete. */
+const commitDistance = (width: number) => Math.max(ACTION_WIDTH + 56, width * 0.45);
 
 type RowHandle = { token: object; close: () => void };
 
@@ -41,11 +43,16 @@ export function SwipeableRow({
 }) {
   const [tx] = useState(() => new Animated.Value(0));
   const [isOpen, setOpen] = useState(false);
+  const [width, setWidth] = useState(0);
   const [token] = useState(() => ({}));
   const touch = useRef({ x: 0, y: 0 });
   const track = useRef({ x: 0, t: 0 });
   const velocity = useRef(0);
   const last = useRef(0);
+
+  // Over-drag is allowed all the way to the left edge; past `commitAt` a release deletes.
+  const clamp = (n: number) => Math.max(-Math.max(width, ACTION_WIDTH), Math.min(0, n));
+  const commitAt = commitDistance(width);
 
   // A row can unmount while open (FlatList recycling); drop the stale handle.
   useEffect(
@@ -100,8 +107,13 @@ export function SwipeableRow({
     tx.setValue(last.current);
   }
 
-  function settle() {
-    // A fling in either direction wins; otherwise the half-way point decides.
+  function settle(allowCommit: boolean) {
+    // A full swipe confirms deletion; otherwise a fling or the half-way point decides.
+    if (allowCommit && last.current < -commitAt) {
+      close();
+      onDelete();
+      return;
+    }
     const v = velocity.current;
     if (v < -0.4 || (last.current < -ACTION_WIDTH / 2 && v < 0.4)) open(v * 1000);
     else close();
@@ -116,39 +128,45 @@ export function SwipeableRow({
   return (
     <View
       style={styles.container}
+      onLayout={e => setWidth(e.nativeEvent.layout.width)}
       onTouchStart={startDrag}
       onMoveShouldSetResponderCapture={wantsDrag}
       onResponderTerminationRequest={() => false}
       onResponderGrant={onGrant}
       onResponderMove={onMove}
-      onResponderRelease={settle}
-      onResponderTerminate={settle}>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Delete"
-        pointerEvents={isOpen ? 'auto' : 'none'}
-        onPress={() => {
-          close();
-          onDelete();
-        }}
-        style={styles.action}>
-        <Animated.View style={[styles.actionInner, { transform: [{ scale: actionScale }] }]}>
+      onResponderRelease={() => settle(true)}
+      onResponderTerminate={() => settle(false)}>
+      {/* Full-bleed red, so an over-drag past the panel never shows the card behind it. */}
+      <View style={styles.backdrop} />
+      <View style={styles.actionCluster}>
+        <Animated.View style={{ transform: [{ scale: actionScale }] }}>
           <Icon name="trash-outline" size={20} color={colors.onDanger} />
-          <Text style={styles.label}>Delete</Text>
         </Animated.View>
-      </Pressable>
+        <Text style={styles.label}>Delete</Text>
+      </View>
 
       <Animated.View style={[styles.content, { transform: [{ translateX: tx }] }]}>
         {children}
       </Animated.View>
 
       {isOpen && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close actions"
-          onPress={close}
-          style={styles.closeArea}
-        />
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Delete"
+            onPress={() => {
+              close();
+              onDelete();
+            }}
+            style={styles.deleteArea}
+          />
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Close actions"
+            onPress={close}
+            style={styles.closeArea}
+          />
+        </>
       )}
     </View>
   );
@@ -159,17 +177,25 @@ const spring = { stiffness: 340, damping: 32, mass: 0.9, useNativeDriver: true }
 const styles = StyleSheet.create({
   container: { backgroundColor: colors.card },
   content: { backgroundColor: colors.card },
-  action: {
+  backdrop: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: colors.danger,
+  },
+  actionCluster: {
     position: 'absolute',
     top: 0,
     bottom: 0,
     right: 0,
     width: ACTION_WIDTH,
-    backgroundColor: colors.danger,
     alignItems: 'center',
     justifyContent: 'center',
+    gap: spacing.xs,
   },
-  actionInner: { alignItems: 'center', gap: spacing.xs },
   label: { ...type.meta, color: colors.onDanger, fontWeight: '600' },
+  deleteArea: { position: 'absolute', top: 0, bottom: 0, right: 0, width: ACTION_WIDTH },
   closeArea: { position: 'absolute', top: 0, bottom: 0, left: 0, right: ACTION_WIDTH },
 });
